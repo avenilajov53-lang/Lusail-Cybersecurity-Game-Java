@@ -1,0 +1,72 @@
+
+name: Build Lusail Cyber Game APK (Java / AR + EN)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify Android project files
+        run: |
+          test -f settings.gradle
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/qa/lusail/cybersleuth/MainActivity.java
+          test -f app/src/main/java/qa/lusail/cybersleuth/UiTranslations.java
+          test -f app/src/main/res/values-ar/strings.xml
+          test -f app/src/main/res/values/strings.xml
+
+      - name: Test game rules and translations
+        run: |
+          mkdir -p "$RUNNER_TEMP/game-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/game-tests" \
+            app/src/main/java/qa/lusail/cybersleuth/GameRules.java \
+            app/src/main/java/qa/lusail/cybersleuth/UiTranslations.java \
+            tests/GameRulesSmokeTest.java \
+            tests/UiTranslationsSmokeTest.java
+          java -cp "$RUNNER_TEMP/game-tests" GameRulesSmokeTest
+          java -cp "$RUNNER_TEMP/game-tests" UiTranslationsSmokeTest
+
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          validate-wrappers: false
+
+      - name: Build Debug APK
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Confirm APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lusail-Cyber-Game-Arabic-English
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
